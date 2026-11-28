@@ -2,6 +2,12 @@
 
 Versão comercial do NexoOps, a plataforma de atendimento e comunicação por WhatsApp que desenvolvi em dupla com João Matheus Borba e sigo mantendo. Ela nasceu de uma versão feita sob medida para um cliente ([nexoops-cliente](https://github.com/jardel-mateus/nexoops-cliente)) e depois virou um produto para vender para outras empresas.
 
+## Demo online
+
+**https://nexoops-demo.onrender.com** · abre direto, sem login, com dados fictícios
+
+É o mesmo painel rodando com `NEXO_DEMO=1`: em vez de falar com o orquestrador (PostgreSQL, Redis, WhatsApp), as chamadas são respondidas por `app/lib/demo-api.ts` com contas, conversas, CRM, catálogo e pedidos inventados. Nada é enviado de verdade. Plano gratuito do Render: a primeira abertura pode levar uns 50 segundos.
+
 ## O que ela faz
 
 - Várias contas de WhatsApp conectadas ao mesmo tempo, cada uma em uma sessão isolada (QR code pelo painel).

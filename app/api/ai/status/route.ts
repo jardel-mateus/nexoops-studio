@@ -1,7 +1,9 @@
 import { isDashboardAuthenticated } from "../../../lib/dashboard-auth";
 import { runtimeValue } from "../../../lib/runtime-env";
+import { demoMode, demoResponse } from "../../../lib/demo-api";
 
 export async function GET(request: Request): Promise<Response> {
+  if (demoMode()) return demoResponse(request, ["v1", "ai", "status"]);
   if (!(await isDashboardAuthenticated(request))) return Response.json({ error: "DASHBOARD_AUTH_REQUIRED" }, { status: 401 });
   const baseUrl = runtimeValue("ORCHESTRATOR_API_BASE_URL") ?? runtimeValue("INTERNAL_API_URL");
   const token = runtimeValue("ORCHESTRATOR_API_TOKEN") ?? runtimeValue("API_TOKEN");

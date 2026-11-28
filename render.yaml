@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: nexoops-demo
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci && npm run build
+    startCommand: npm start -- --hostname 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXO_DEMO
+        value: "1"
+      - key: DASHBOARD_AUTH_DISABLED
+        value: "true"

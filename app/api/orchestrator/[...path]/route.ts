@@ -1,5 +1,6 @@
 import { isDashboardAuthenticated } from "../../../lib/dashboard-auth";
 import { runtimeValue } from "../../../lib/runtime-env";
+import { demoMode, demoResponse } from "../../../lib/demo-api";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 
@@ -9,6 +10,7 @@ function isPublicHealthPath(path: readonly string[]): boolean {
 
 async function proxy(request: Request, context: RouteContext): Promise<Response> {
   const { path } = await context.params;
+  if (demoMode()) return demoResponse(request, path);
   const publicHealth = isPublicHealthPath(path);
   if (!publicHealth && !(await isDashboardAuthenticated(request))) return Response.json({ error: "DASHBOARD_AUTH_REQUIRED" }, { status: 401 });
 

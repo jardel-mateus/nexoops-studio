@@ -1,4 +1,5 @@
 import { runtimeValue } from "../../lib/runtime-env";
+import { demoMode } from "../../lib/demo-api";
 
 export async function GET() {
   const baseUrl = runtimeValue("ORCHESTRATOR_API_BASE_URL") ?? runtimeValue("INTERNAL_API_URL");
@@ -8,6 +9,7 @@ export async function GET() {
     builtAt: process.env.NEXO_BUILD_TIMESTAMP ?? "unknown",
     buildId: process.env.NEXO_BUILD_ID ?? "unknown",
   };
+  if (demoMode()) return Response.json({ status: "ready", demo: true, dashboard: dashboardBuild, orchestrator: null });
   if (!baseUrl) return Response.json({ status: "not_ready", dashboard: dashboardBuild }, { status: 503 });
   try {
     const response = await fetch(new URL("/health/ready", baseUrl), { cache: "no-store" });

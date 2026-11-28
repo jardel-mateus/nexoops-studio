@@ -1,6 +1,6 @@
 # NexoOps Studio
 
-Versão comercial do NexoOps, a plataforma de atendimento e comunicação por WhatsApp que eu desenvolvi e mantenho. Ela nasceu de uma versão feita sob medida para um cliente ([nexoops-cliente](https://github.com/jardel-mateus/nexoops-cliente)) e depois virou um produto para vender para outras empresas.
+Versão comercial do NexoOps, a plataforma de atendimento e comunicação por WhatsApp que desenvolvi em dupla com João Matheus Borba e sigo mantendo. Ela nasceu de uma versão feita sob medida para um cliente ([nexoops-cliente](https://github.com/jardel-mateus/nexoops-cliente)) e depois virou um produto para vender para outras empresas.
 
 ## O que ela faz
 

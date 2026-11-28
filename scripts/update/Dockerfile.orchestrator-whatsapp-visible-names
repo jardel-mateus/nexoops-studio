@@ -1,0 +1,13 @@
+ARG BASE_IMAGE=nexoops/orchestrator:1.0.2-contact-slot-names-fix
+FROM ${BASE_IMAGE}
+COPY dist/application/contact-identity-service.js /app/dist/application/contact-identity-service.js
+COPY dist/application/inbox-service.js /app/dist/application/inbox-service.js
+COPY dist/application/multi-region-campaign-service.js /app/dist/application/multi-region-campaign-service.js
+COPY dist/infrastructure/baileys/session-manager.js /app/dist/infrastructure/baileys/session-manager.js
+COPY dist/presentation/http-api.js /app/dist/presentation/http-api.js
+COPY dist/application/whatsapp-directory-service.js /app/dist/application/whatsapp-directory-service.js
+COPY dist/application/notification-service.js /app/dist/application/notification-service.js
+COPY dist/infrastructure/prisma/auth-state-repository.js /app/dist/infrastructure/prisma/auth-state-repository.js
+ARG NEXO_BUILD_VERSION=1.0.2-whatsapp-visible-names
+ENV NEXO_BUILD_VERSION=${NEXO_BUILD_VERSION}
+ENV NEXO_BUILD_COMMIT=whatsapp-visible-names-overlay

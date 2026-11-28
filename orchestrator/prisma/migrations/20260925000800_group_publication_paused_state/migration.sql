@@ -1,0 +1,1 @@
+ALTER TYPE "GroupPublicationStatus" ADD VALUE IF NOT EXISTS 'PAUSED';

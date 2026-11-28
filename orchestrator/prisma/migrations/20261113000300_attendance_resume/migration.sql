@@ -1,0 +1,1 @@
+ALTER TABLE "AttendanceState" ADD COLUMN IF NOT EXISTS "resumedAt" TIMESTAMP(3);

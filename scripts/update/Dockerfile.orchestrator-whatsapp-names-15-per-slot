@@ -1,0 +1,29 @@
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+COPY dist/application/contact-identity-service.js /app/dist/application/contact-identity-service.js
+COPY dist/application/current-account-context.js /app/dist/application/current-account-context.js
+COPY dist/application/inbound-notification-filter.js /app/dist/application/inbound-notification-filter.js
+COPY dist/application/inbox-service.js /app/dist/application/inbox-service.js
+COPY dist/application/private-message-sender.js /app/dist/application/private-message-sender.js
+COPY dist/application/media-service.js /app/dist/application/media-service.js
+COPY dist/application/notification-service.js /app/dist/application/notification-service.js
+COPY dist/application/queue-query-service.js /app/dist/application/queue-query-service.js
+COPY dist/application/dashboard-query-service.js /app/dist/application/dashboard-query-service.js
+COPY dist/application/unread-reconciliation-service.js /app/dist/application/unread-reconciliation-service.js
+COPY dist/application/whatsapp-directory-service.js /app/dist/application/whatsapp-directory-service.js
+COPY dist/application/contact-service.js /app/dist/application/contact-service.js
+COPY dist/application/multi-region-campaign-service.js /app/dist/application/multi-region-campaign-service.js
+COPY dist/infrastructure/baileys/session-manager.js /app/dist/infrastructure/baileys/session-manager.js
+COPY dist/presentation/http-api.js /app/dist/presentation/http-api.js
+COPY dist/main.js /app/dist/main.js
+COPY prisma/schema.prisma /app/prisma/schema.prisma
+COPY prisma/migrations/20261014000100_inbox_message_reply/migration.sql /app/prisma/migrations/20261014000100_inbox_message_reply/migration.sql
+COPY prisma/migrations/20261014000200_status_message_quarantine/migration.sql /app/prisma/migrations/20261014000200_status_message_quarantine/migration.sql
+RUN npx prisma generate
+COPY patch-baileys-app-state.mjs /tmp/patch-baileys-app-state.mjs
+RUN node /tmp/patch-baileys-app-state.mjs && rm -f /tmp/patch-baileys-app-state.mjs
+
+ARG NEXO_BUILD_VERSION=1.0.3-whatsapp-names-replies-r53
+ENV NEXO_BUILD_VERSION=${NEXO_BUILD_VERSION} \
+    NEXO_BUILD_COMMIT=whatsapp-names-replies-r53

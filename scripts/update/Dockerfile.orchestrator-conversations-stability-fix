@@ -1,0 +1,11 @@
+ARG BASE_IMAGE=nexoops/orchestrator:1.0.2-final-contact-account-isolation
+FROM ${BASE_IMAGE}
+COPY dist /app/dist
+COPY prisma-client /app/node_modules/.prisma/client
+COPY schema.prisma /app/prisma/schema.prisma
+ARG NEXO_BUILD_VERSION=1.0.2-conversations-stability-fix
+ARG NEXO_BUILD_COMMIT=conversations-stability-fix
+ARG NEXO_BUILD_TIMESTAMP=unknown
+ENV NEXO_BUILD_VERSION=${NEXO_BUILD_VERSION}
+ENV NEXO_BUILD_COMMIT=${NEXO_BUILD_COMMIT}
+ENV NEXO_BUILD_TIMESTAMP=${NEXO_BUILD_TIMESTAMP}

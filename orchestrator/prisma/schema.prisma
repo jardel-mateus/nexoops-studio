@@ -1,0 +1,1038 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum InstanceStatus {
+  PROVISIONING
+  CONNECTING
+  QR_REQUIRED
+  READY
+  PAUSED
+  STOPPED
+  DEGRADED
+  LOGGED_OUT
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  RUNNING
+  PAUSED
+  PARTIAL
+  COMPLETED
+  STOPPED
+}
+
+enum GroupPublicationStatus {
+  DRAFT
+  QUEUED
+  PROCESSING
+  PAUSED
+  COMPLETED
+  PARTIAL
+  FAILED
+  CANCELLED
+}
+
+enum GroupPublicationTargetStatus {
+  DRAFT
+  QUEUED
+  PROCESSING
+  SENT
+  FAILED
+  SKIPPED
+  CANCELLED
+}
+
+enum RecipientStatus {
+  PENDING
+  PROCESSING
+  SENT
+  RETRYABLE
+  FAILED
+  SKIPPED
+  CANCELLED
+  UNKNOWN
+}
+
+enum ConsentStatus {
+  OPTED_IN
+  PENDING
+  OPTED_OUT
+}
+
+enum CampaignContactStatus {
+  CANDIDATE
+  APPROVED
+  EXCLUDED
+}
+
+enum LogLevel {
+  DEBUG
+  INFO
+  WARN
+  ERROR
+}
+
+enum InstanceSlot {
+  A
+  B
+}
+
+enum QuickReplyScope {
+  GLOBAL
+  INSTANCE
+}
+
+model Instance {
+  id                        String                          @id @default(uuid()) @db.Uuid
+  name                      String                          @unique @db.VarChar(80)
+  region                    String                          @db.VarChar(32)
+  regionNumber              Int?
+  slot                      InstanceSlot?
+  /// Short tag shown on the card (e.g. 1A, LOJA, SUP). Free accounts may use up to 16 chars.
+  code                      String?                         @unique @db.VarChar(16)
+  /// Subtitle of the card (city, sector, attendant...). Free text.
+  city                      String?                         @db.VarChar(100)
+  displayName               String?                         @db.VarChar(140)
+  /// Studio: panel (container) that shows this account. Null = "Sem painel".
+  workspaceId               String?                         @db.Uuid
+  workspace                 Workspace?                      @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  sortOrder                 Int                             @default(0)
+  accentColor               String?                         @db.VarChar(16)
+  /// Studio: account removed by the user but kept because campaign history references it.
+  archivedAt                DateTime?
+  campaignAudienceMode      String                          @default("AUTO") @db.VarChar(16)
+  campaignAudienceMarker    String?                         @db.VarChar(80)
+  enabled                   Boolean                         @default(false)
+  status                    InstanceStatus                  @default(PROVISIONING)
+  phoneNumber               String?                         @unique @db.VarChar(32)
+  connectedAccountJid       String?                         @db.VarChar(160)
+  connectedAccountPhone     String?                         @db.VarChar(32)
+  connectedAccountName      String?                         @db.VarChar(160)
+  accountIdentityChangedAt  DateTime?
+  maxDailyMessages          Int                             @default(250)
+  /// Multi-envios pace for this chip: 100 = as configured in the send;
+  /// 150/200/300 = intervals and round pause that much longer (with jitter).
+  multiSendPacePercent      Int                             @default(100)
+  /// Set when WhatsApp restricted the account: the multi send skips this chip.
+  multiSendHoldReason       String?                         @db.VarChar(40)
+  /// End of the restriction when WhatsApp told it; null = until someone releases it.
+  multiSendHoldUntil        DateTime?
+  multiSendHeldAt           DateTime?
+  /// Pace the automatic mode set for this chip; the slower of this and the manual one is used.
+  multiSendAutoPacePercent  Int                             @default(100)
+  minBatchDelayMs           Int                             @default(15000)
+  maxBatchDelayMs           Int                             @default(45000)
+  leaseOwner                String?                         @db.VarChar(128)
+  leaseExpiresAt            DateTime?
+  lastConnectedAt           DateTime?
+  lastDisconnectedAt        DateTime?
+  lastActivityAt            DateTime?
+  accountName               String?                         @db.VarChar(160)
+  connectionQr              String?                         @db.Text
+  qrUpdatedAt               DateTime?
+  lastConnectionError       String?                         @db.VarChar(500)
+  sourceGroupId             String?                         @db.VarChar(128)
+  sourceGroupName           String?                         @db.VarChar(200)
+  latencyEwmaMs             Int?
+  consecutiveFailures       Int                             @default(0)
+  notifyPrivate             Boolean                         @default(true)
+  notifyMonitoredGroups     Boolean                         @default(true)
+  notifyToast               Boolean                         @default(true)
+  notifySound               Boolean                         @default(false)
+  notifySoundProfile        String                          @default("soft") @db.VarChar(32)
+  notificationSound         String                          @default("soft") @db.VarChar(32)
+  notifySoundVolume         Int                             @default(45)
+  createdAt                 DateTime                        @default(now())
+  updatedAt                 DateTime                        @updatedAt
+  authState                 SessionAuthState?
+  authKeys                  SessionAuthKey[]
+  contacts                  Contact[]                       @relation("PreferredInstance")
+  whatsappContacts          WhatsAppContact[]
+  contactIdentities         AccountContactIdentity[]
+  googleContactsLinks       GoogleContactsLink[]
+  recipients               CampaignRecipient[]
+  checkpoints               Checkpoint[]
+  messageLogs               MessageLog[]
+  conversations             Conversation[]
+  inboundMessages           InboundMessage[]
+  quickReplies              QuickReply[]
+  auditLogs                 AuditLog[]
+  recipientList             RecipientList?                  @relation("OwnedRecipientList")
+  targetedCampaigns         Campaign[]                      @relation("TargetInstance")
+  sourceMessages            PromotionSourceMessage[]
+  groupPublications         GroupPublication[]
+  defaultGroups             InstanceDefaultGroup[]
+  monitoredGroups           InstanceMonitoredGroup[]
+  notifications             OperationalNotification[]
+  inboxPins                 InboxPin[]
+  multiRegionTargets        MultiRegionCampaignTarget[]
+  multiRegionContactTargets MultiRegionContactTarget[]
+  multiRegionCheckpoints    MultiRegionCampaignCheckpoint[]
+
+  @@unique([regionNumber, slot])
+  @@index([workspaceId, sortOrder])
+  @@index([region, status])
+  @@index([regionNumber, slot])
+  @@index([city, enabled])
+  @@index([enabled, status])
+  @@index([leaseExpiresAt])
+}
+
+/// Studio: user-defined panel (container) on the home screen. Free name, color and icon.
+model Workspace {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      String     @db.VarChar(80)
+  color     String?    @db.VarChar(16)
+  icon      String?    @db.VarChar(32)
+  sortOrder Int        @default(0)
+  collapsed Boolean    @default(false)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  instances Instance[]
+
+  @@index([sortOrder])
+}
+
+/// Studio CRM: funnel column (e.g. Novo, Em atendimento, Orçamento, Fechado).
+model CrmStage {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String    @db.VarChar(60)
+  color     String?   @db.VarChar(16)
+  sortOrder Int       @default(0)
+  /// WON / LOST mark closing columns for the productivity dashboard.
+  outcome   String?   @db.VarChar(8)
+  createdAt DateTime  @default(now())
+  cards     CrmCard[]
+
+  @@index([sortOrder])
+}
+
+/// Studio CRM: one customer of one WhatsApp account.
+model CrmCard {
+  id             String    @id @default(uuid()) @db.Uuid
+  instanceId     String    @db.Uuid
+  contactJid     String    @db.VarChar(160)
+  conversationId String?   @db.Uuid
+  name           String    @db.VarChar(160)
+  phone          String?   @db.VarChar(32)
+  email          String?   @db.VarChar(160)
+  stageId        String?   @db.Uuid
+  stage          CrmStage? @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  tags           String[]  @default([])
+  value          Decimal?  @db.Decimal(12, 2)
+  assignee       String?   @db.VarChar(80)
+  notes          String?   @db.Text
+  sortOrder      Int       @default(0)
+  lastActivityAt DateTime  @default(now())
+  closedAt       DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([instanceId, contactJid])
+  @@index([stageId, sortOrder])
+  @@index([instanceId, lastActivityAt])
+}
+
+/// Studio catalog item.
+model Product {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(160)
+  description String?  @db.Text
+  sku         String?  @db.VarChar(60)
+  category    String?  @db.VarChar(80)
+  price       Decimal  @db.Decimal(12, 2)
+  unit        String?  @db.VarChar(20)
+  imageData   Bytes?
+  imageMime   String?  @db.VarChar(60)
+  /// Remote image (imported products); used when no uploaded image exists.
+  imageUrl    String?  @db.Text
+  active      Boolean  @default(true)
+  /// Imported products: where they came from and the original price.
+  sourceId    String?        @db.Uuid
+  source      CatalogSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  sourceKey   String?        @db.VarChar(300)
+  sourceUrl   String?        @db.Text
+  basePrice   Decimal?       @db.Decimal(12, 2)
+  /// Fields the user edited by hand; a re-import never overwrites them.
+  lockedFields String[]      @default([])
+  lastSyncedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([sourceId, sourceKey])
+  @@index([active, category])
+}
+
+/// Studio catalog import source: a public store link or a spreadsheet.
+model CatalogSource {
+  id            String    @id @default(uuid()) @db.Uuid
+  /// URL | SHEET
+  kind          String    @db.VarChar(8)
+  name          String    @db.VarChar(120)
+  url           String?   @db.Text
+  marginPercent Decimal   @default(0) @db.Decimal(7, 2)
+  /// NONE | C90 | C99 | INT
+  rounding      String    @default("NONE") @db.VarChar(8)
+  autoSync      Boolean   @default(false)
+  lastRunAt     DateTime?
+  lastStatus    String?   @db.VarChar(16)
+  lastMessage   String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  products      Product[]
+}
+
+/// Studio quote → order. Items are a snapshot (name/price at the time).
+model SalesOrder {
+  id             String    @id @default(uuid()) @db.Uuid
+  number         Int       @default(autoincrement())
+  instanceId     String?   @db.Uuid
+  conversationId String?   @db.Uuid
+  contactJid     String?   @db.VarChar(160)
+  customerName   String    @db.VarChar(160)
+  customerPhone  String?   @db.VarChar(32)
+  /// QUOTE, SENT, APPROVED, ORDER, PAID, DELIVERED, CANCELLED
+  status         String    @default("QUOTE") @db.VarChar(16)
+  items          Json
+  discount       Decimal   @default(0) @db.Decimal(12, 2)
+  shipping       Decimal   @default(0) @db.Decimal(12, 2)
+  total          Decimal   @db.Decimal(12, 2)
+  notes          String?   @db.Text
+  validUntil     DateTime?
+  sentAt         DateTime?
+  approvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([number])
+  @@index([status, createdAt])
+  @@index([instanceId, contactJid])
+}
+
+/// Studio 24h attendance: per-contact bot state (menu position, human handoff).
+model AttendanceState {
+  id          String    @id @default(uuid()) @db.Uuid
+  instanceId  String    @db.Uuid
+  contactJid  String    @db.VarChar(160)
+  /// BOT while the automation answers; HUMAN after handoff (bot stays quiet).
+  mode        String    @default("BOT") @db.VarChar(8)
+  menuNode    String?   @db.VarChar(40)
+  lastBotAt   DateTime?
+  humanSince  DateTime?
+  /// Set by "Reativar": replies typed before this moment no longer count as a person answering.
+  resumedAt   DateTime?
+  /// Last inbound message the bot already looked at (never answer twice).
+  lastSeenMessageAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([instanceId, contactJid])
+  @@index([instanceId, mode])
+}
+
+model SessionAuthState {
+  instanceId  String   @id @db.Uuid
+  credentials Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  instance    Instance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+}
+
+model SessionAuthKey {
+  id         String   @id @default(uuid()) @db.Uuid
+  instanceId String   @db.Uuid
+  category   String   @db.VarChar(64)
+  keyId      String   @db.VarChar(256)
+  value      Json
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  instance   Instance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@unique([instanceId, category, keyId])
+  @@index([instanceId, category])
+}
+
+model Contact {
+  id                        String                     @id @default(uuid()) @db.Uuid
+  externalRef               String?                    @unique @db.VarChar(128)
+  phoneE164                 String                     @unique @db.VarChar(20)
+  firstName                 String?                    @db.VarChar(120)
+  locale                    String?                    @db.VarChar(16)
+  region                    String?                    @db.VarChar(32)
+  consentStatus             ConsentStatus              @default(PENDING)
+  optedInAt                 DateTime?
+  optedOutAt                DateTime?
+  preferredInstanceId       String?                    @db.Uuid
+  metadata                  Json?
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+  preferredInstance         Instance?                  @relation("PreferredInstance", fields: [preferredInstanceId], references: [id], onDelete: SetNull)
+  listMemberships           RecipientListMember[]
+  recipients                CampaignRecipient[]
+  multiRegionContactTargets MultiRegionContactTarget[]
+  conversations             Conversation[]
+  inboundMessages           InboundMessage[]
+
+  @@index([region, consentStatus])
+  @@index([preferredInstanceId])
+}
+
+/// Catálogo privado observado pela sessão Baileys. Não representa a agenda completa do aparelho.
+model WhatsAppContact {
+  id          String        @id @default(uuid()) @db.Uuid
+  instanceId  String        @db.Uuid
+  /// Canonical JID of the live WhatsApp account that exposed this snapshot.
+  /// Null is retained for legacy history and is never operationally visible.
+  sourceAccountJid String?   @db.VarChar(160)
+  jid         String        @db.VarChar(160)
+  phoneE164   String?       @db.VarChar(20)
+  displayName String?       @db.VarChar(120)
+  avatarUrl   String?       @db.Text
+  source      String        @db.VarChar(32)
+  firstSeenAt DateTime      @default(now())
+  lastSeenAt  DateTime      @default(now())
+  enabled     Boolean       @default(true)
+  optInStatus ConsentStatus @default(PENDING)
+  metadata    Json?
+  instance    Instance      @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@unique([instanceId, jid])
+  @@index([instanceId, phoneE164])
+  @@index([instanceId, enabled, lastSeenAt])
+  @@index([instanceId, sourceAccountJid, enabled, lastSeenAt])
+}
+
+/// Identity cache scoped to the live WhatsApp account, not the global Contact row.
+/// A phone can legitimately have different names in different connected accounts.
+model AccountContactIdentity {
+  id                String   @id @default(uuid()) @db.Uuid
+  instanceId        String   @db.Uuid
+  accountIdentityJid String  @db.VarChar(160)
+  canonicalJid      String   @db.VarChar(160)
+  phoneE164         String?  @db.VarChar(20)
+  displayName       String?  @db.VarChar(120)
+  avatarUrl         String?  @db.Text
+  nameSource        String?  @db.VarChar(32)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  instance          Instance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@unique([instanceId, accountIdentityJid, canonicalJid])
+  @@index([instanceId, accountIdentityJid, phoneE164])
+}
+
+/// Attachments after the first one of a send (the first stays in the
+/// owner's own media columns). Sent right after the main message, in order.
+model MessageAttachment {
+  id        String   @id @default(uuid()) @db.Uuid
+  /// CAMPAIGN | GROUP_PUBLICATION | MULTI_REGION
+  ownerKind String   @db.VarChar(24)
+  ownerId   String   @db.Uuid
+  position  Int
+  data      Bytes
+  mimeType  String   @db.VarChar(120)
+  fileName  String?  @db.VarChar(255)
+  mediaKind String   @db.VarChar(16)
+  audioMode String?  @db.VarChar(8)
+  createdAt DateTime @default(now())
+
+  @@index([ownerKind, ownerId, position])
+}
+
+/// Encrypted integration settings (e.g. the Google OAuth client).
+model IntegrationSetting {
+  key       String   @id @db.VarChar(80)
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+/// Google account whose contacts the phone of this WhatsApp account syncs.
+/// Scoped to the live account like AccountContactIdentity.
+model GoogleContactsLink {
+  id                 String    @id @default(uuid()) @db.Uuid
+  instanceId         String    @db.Uuid
+  accountIdentityJid String    @db.VarChar(160)
+  googleEmail        String?   @db.VarChar(200)
+  /// Encrypted with AUTH_ENCRYPTION_KEY.
+  refreshToken       Json
+  lastSyncAt         DateTime?
+  lastError          String?   @db.VarChar(500)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  instance           Instance  @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@unique([instanceId, accountIdentityJid])
+}
+
+model RecipientList {
+  id          String                @id @default(uuid()) @db.Uuid
+  instanceId  String?               @unique @db.Uuid
+  name        String                @unique @db.VarChar(120)
+  description String?               @db.VarChar(500)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  members     RecipientListMember[]
+  campaigns   Campaign[]
+  instance    Instance?             @relation("OwnedRecipientList", fields: [instanceId], references: [id], onDelete: SetNull)
+}
+
+model RecipientListMember {
+  listId    String        @db.Uuid
+  contactId String        @db.Uuid
+  source    String        @default("MANUAL") @db.VarChar(32)
+  /// JID of the WhatsApp account that owns this membership snapshot.
+  sourceAccountJid String? @db.VarChar(160)
+  /// Explicit campaign audience decision. This is scoped to this list/account membership, never Contact globally.
+  campaignStatus CampaignContactStatus @default(CANDIDATE)
+  createdAt DateTime      @default(now())
+  list      RecipientList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  contact   Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@id([listId, contactId])
+  @@index([contactId])
+  @@index([listId, sourceAccountJid, campaignStatus])
+}
+
+model Campaign {
+  id                  String                  @id @default(uuid()) @db.Uuid
+  recipientListId     String                  @db.Uuid
+  targetInstanceId    String?                 @db.Uuid
+  /// Live WhatsApp account captured when this private campaign was created.
+  /// Null is legacy and cannot be executed as an operational campaign.
+  accountIdentityJid  String?                 @db.VarChar(160)
+  sourceMessageId     String?                 @db.Uuid
+  name                String                  @db.VarChar(120)
+  template            String                  @db.Text
+  mediaData           Bytes?
+  mediaMimeType       String?                 @db.VarChar(120)
+  mediaFileName       String?                 @db.VarChar(255)
+  mediaKind           String?                 @db.VarChar(16)
+  audioMode           String?                 @db.VarChar(16)
+  enableTextVariation Boolean                 @default(true)
+  status              CampaignStatus          @default(DRAFT)
+  batchSize           Int                     @default(5)
+  roundCooldownMs     Int                     @default(0)
+  roundNumber         Int                     @default(1)
+  processedInRound    Int                     @default(0)
+  roundStartedAt      DateTime?
+  roundFinishedAt     DateTime?
+  nextRoundAt         DateTime?
+  minBatchDelayMs     Int                     @default(15000)
+  maxBatchDelayMs     Int                     @default(45000)
+  scheduledAt         DateTime?
+  startedAt           DateTime?
+  completedAt         DateTime?
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+  recipients          CampaignRecipient[]
+  checkpoints         Checkpoint[]
+  messageLogs         MessageLog[]
+  auditLogs           AuditLog[]
+  recipientList       RecipientList           @relation(fields: [recipientListId], references: [id], onDelete: Restrict)
+  targetInstance      Instance?               @relation("TargetInstance", fields: [targetInstanceId], references: [id], onDelete: SetNull)
+  sourceMessage       PromotionSourceMessage? @relation(fields: [sourceMessageId], references: [id], onDelete: SetNull)
+
+  @@index([status, scheduledAt])
+  @@index([recipientListId, status])
+  @@index([targetInstanceId, status])
+  @@index([targetInstanceId, accountIdentityJid, status])
+  @@index([sourceMessageId])
+}
+
+/// A safe, operator-selected textual representation of a message observed in a configured WhatsApp group.
+/// Raw Baileys auth state and binary media are deliberately never stored here.
+model PromotionSourceMessage {
+  id                String     @id @default(uuid()) @db.Uuid
+  instanceId        String     @db.Uuid
+  /// Canonical identity of the WhatsApp account that observed this group event.
+  accountIdentityJid String?   @db.VarChar(160)
+  groupId           String     @db.VarChar(128)
+  groupName         String?    @db.VarChar(200)
+  providerMessageId String     @db.VarChar(128)
+  messageTimestamp  DateTime
+  messageType       String     @db.VarChar(32)
+  preview           String     @db.VarChar(500)
+  textContent       String?    @db.Text
+  caption           String?    @db.Text
+  hasMedia          Boolean    @default(false)
+  senderJid         String?    @db.VarChar(128)
+  fromMe            Boolean    @default(false)
+  direction         String     @default("INCOMING") @db.VarChar(16)
+  mediaMimeType     String?    @db.VarChar(120)
+  mediaFileName     String?    @db.VarChar(255)
+  mediaSizeBytes    Int?
+  mediaStorageKey   String?    @db.VarChar(80)
+  mediaAvailable    Boolean    @default(false)
+  mediaMetadata     Json?
+  /// Captured bytes are retained only when Baileys still exposes the media
+  /// key. Historical messages without bytes remain explicitly unavailable.
+  mediaData         Bytes?
+  quotedMessageId   String?    @db.VarChar(128)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  instance          Instance   @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  campaigns         Campaign[]
+
+  @@unique([instanceId, providerMessageId])
+  @@index([instanceId, accountIdentityJid, groupId, messageTimestamp])
+}
+
+model Conversation {
+  id            String           @id @default(uuid()) @db.Uuid
+  instanceId    String           @db.Uuid
+  /// Canonical JID of the Nexo account that owns this conversation. Nullable only for legacy rows awaiting audit.
+  accountIdentityJid   String?    @db.VarChar(160)
+  accountIdentityPhone String?    @db.VarChar(20)
+  contactJid    String           @db.VarChar(160)
+  contactId     String?          @db.Uuid
+  lastMessageAt DateTime?
+  lastText      String?          @db.Text
+  unreadCount   Int              @default(0)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  instance      Instance         @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  contact       Contact?         @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  messages      InboundMessage[]
+  notes         ConversationNote[]
+
+  @@index([instanceId, accountIdentityJid, contactJid])
+  @@index([instanceId, unreadCount, lastMessageAt])
+}
+
+/// Operator-pinned inbox items; ownership is scoped to the live account in the slot.
+model InboxPin {
+  id                String   @id @default(uuid()) @db.Uuid
+  instanceId        String   @db.Uuid
+  accountIdentityJid String  @db.VarChar(160)
+  targetKind        String   @db.VarChar(16)
+  targetJid         String   @db.VarChar(160)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  instance          Instance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@unique([instanceId, accountIdentityJid, targetKind, targetJid])
+  @@index([instanceId, accountIdentityJid, targetKind, createdAt])
+}
+
+model ConversationNote {
+  id             String       @id @default(uuid()) @db.Uuid
+  conversationId String       @db.Uuid
+  author         String       @db.VarChar(128)
+  text           String       @db.Text
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model InboundMessage {
+  id                String       @id @default(uuid()) @db.Uuid
+  instanceId        String       @db.Uuid
+  conversationId    String       @db.Uuid
+  contactId         String?      @db.Uuid
+  providerMessageId String       @db.VarChar(128)
+  contactJid        String       @db.VarChar(160)
+  remoteJid         String       @db.VarChar(160)
+  groupJid          String?      @db.VarChar(160)
+  groupName         String?      @db.VarChar(200)
+  senderJid         String?      @db.VarChar(160)
+  fromMe            Boolean      @default(false)
+  direction         String       @default("INCOMING") @db.VarChar(16)
+  status            String       @default("RECEIVED") @db.VarChar(24)
+  timestamp         DateTime
+  messageType       String       @db.VarChar(32)
+  text              String?      @db.Text
+  caption           String?      @db.Text
+  mediaMetadata     Json?
+  mediaData         Bytes?
+  mediaMimeType     String?      @db.VarChar(120)
+  mediaFileName     String?      @db.VarChar(255)
+  mediaSizeBytes    Int?
+  mediaStorageKey   String?      @db.VarChar(80)
+  mediaAvailable    Boolean      @default(false)
+  readAt            DateTime?
+  createdAt         DateTime     @default(now())
+  instance          Instance     @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  conversation      Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  contact           Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  @@unique([instanceId, providerMessageId])
+  @@index([conversationId, timestamp])
+  @@index([instanceId, readAt, timestamp])
+}
+
+model QuickReply {
+  id         String          @id @default(uuid()) @db.Uuid
+  instanceId String?         @db.Uuid
+  scope      QuickReplyScope @default(GLOBAL)
+  name       String          @db.VarChar(120)
+  text       String          @db.Text
+  active     Boolean         @default(true)
+  sortOrder  Int             @default(0)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  instance   Instance?       @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@index([instanceId, active, sortOrder])
+}
+
+model InstanceDefaultGroup {
+  id         String   @id @default(uuid()) @db.Uuid
+  instanceId String   @db.Uuid
+  groupId    String   @db.VarChar(128)
+  groupName  String   @db.VarChar(200)
+  sourceAccountJid String? @db.VarChar(160)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  instance   Instance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@unique([instanceId, groupId])
+  @@index([instanceId, updatedAt])
+}
+
+/// Grupo cujo tráfego deve produzir alerta operacional; é independente dos grupos padrão de campanha.
+model InstanceMonitoredGroup {
+  id         String   @id @default(uuid()) @db.Uuid
+  instanceId String   @db.Uuid
+  groupId    String   @db.VarChar(128)
+  groupName  String   @db.VarChar(200)
+  sourceAccountJid String? @db.VarChar(160)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  instance   Instance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@unique([instanceId, groupId])
+  @@index([instanceId, updatedAt])
+}
+
+/// Estado agrupado de alertas; uma conversa/grupo gera uma notificação, não um popup por mensagem.
+model OperationalNotification {
+  id              String   @id @default(uuid()) @db.Uuid
+  instanceId      String   @db.Uuid
+  /// Canonical identity of the WhatsApp account that produced this notification.
+  /// Null is retained only for pre-reconciliation legacy rows.
+  accountIdentityJid String? @db.VarChar(160)
+  sourceType      String   @db.VarChar(16)
+  conversationKey String   @db.VarChar(160)
+  displayName     String   @db.VarChar(200)
+  preview         String?  @db.Text
+  unreadCount     Int      @default(0)
+  lastMessageAt   DateTime
+  seenAt          DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  instance        Instance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@unique([instanceId, accountIdentityJid, sourceType, conversationKey])
+  @@index([instanceId, unreadCount, lastMessageAt])
+}
+
+/// One "quer continuar recebendo?" poll; the secret is what opens the vote.
+model ConsentPoll {
+  id                String    @id @default(uuid()) @db.Uuid
+  instanceId        String    @db.Uuid
+  campaignId        String    @db.Uuid
+  contactId         String    @db.Uuid
+  providerMessageId String    @db.VarChar(128)
+  messageSecret     String    @db.VarChar(64)
+  answer            String?   @db.VarChar(8)
+  answeredAt        DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@unique([instanceId, providerMessageId])
+  @@index([contactId, createdAt])
+  @@index([campaignId, instanceId])
+}
+
+model MultiRegionCampaign {
+  id             String                          @id @default(uuid()) @db.Uuid
+  createdBy      String                          @db.VarChar(128)
+  mode           String                          @default("GROUPS") @db.VarChar(16)
+  template       String                          @db.Text
+  link           String?                         @db.VarChar(2048)
+  mediaData      Bytes?
+  mediaMimeType  String?                         @db.VarChar(120)
+  mediaFileName  String?                         @db.VarChar(255)
+  mediaKind      String?                         @db.VarChar(16)
+  audioMode      String?                         @db.VarChar(16)
+  intervalMs     Int                             @default(5000)
+  accountIntervalMs Int                          @default(10000)
+  contactsPerRound Int                           @default(15)
+  roundCooldownMs Int                            @default(1800000)
+  /// Automatic mode: see application/multi-send-auto.ts.
+  autoAdjust     Boolean                         @default(false)
+  /// Hours a contact rests before receiving another campaign (automatic mode).
+  autoRestHours  Int                             @default(20)
+  /// Sends the "quer continuar recebendo?" poll after the promotion.
+  askConsent     Boolean                         @default(false)
+  currentRound Int                               @default(1)
+  currentRegionIndex Int                         @default(0)
+  roundStartedAt DateTime?
+  roundFinishedAt DateTime?
+  nextRoundAt DateTime?
+  status         CampaignStatus                  @default(DRAFT)
+  createdAt      DateTime                        @default(now())
+  updatedAt      DateTime                        @updatedAt
+  startedAt      DateTime?
+  completedAt    DateTime?
+  targets        MultiRegionCampaignTarget[]
+  contactTargets MultiRegionContactTarget[]
+  checkpoints    MultiRegionCampaignCheckpoint[]
+  regions        MultiRegionCampaignRegion[]
+  auditLogs      AuditLog[]
+
+  @@index([status, updatedAt])
+}
+
+model MultiRegionContactTarget {
+  id                String                       @id @default(uuid()) @db.Uuid
+  campaignId        String                       @db.Uuid
+  instanceId        String                       @db.Uuid
+  /// Account identity captured when this target was snapshotted.
+  accountIdentityJid String?                     @db.VarChar(160)
+  contactId         String                       @db.Uuid
+  jid               String                       @db.VarChar(160)
+  phoneE164         String                       @db.VarChar(20)
+  recipientIdentity String?                      @db.VarChar(160)
+  canonicalJid      String?                      @db.VarChar(160)
+  pnJid             String?                      @db.VarChar(160)
+  lid               String?                      @db.VarChar(160)
+  resolvedSendJid   String?                      @db.VarChar(160)
+  resolutionSource  String?                      @db.VarChar(32)
+  resolvedAt        DateTime?
+  renderedText      String                       @db.Text
+  status            GroupPublicationTargetStatus @default(DRAFT)
+  ordinal           Int
+  sequence          Int                          @default(0)
+  roundNumber       Int                          @default(0)
+  attempts          Int                          @default(0)
+  queuedAt          DateTime?
+  startedAt         DateTime?
+  processingAt      DateTime?
+  sentAt            DateTime?
+  failedAt          DateTime?
+  providerMessageId String?                      @unique @db.VarChar(128)
+  errorCode         String?                      @db.VarChar(80)
+  errorDetail       String?                      @db.Text
+  lastError         String?                      @db.Text
+  createdAt         DateTime                     @default(now())
+  updatedAt         DateTime                     @updatedAt
+  campaign          MultiRegionCampaign          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  instance          Instance                     @relation(fields: [instanceId], references: [id], onDelete: Restrict)
+  contact           Contact                      @relation(fields: [contactId], references: [id], onDelete: Restrict)
+
+  @@unique([campaignId, instanceId, contactId])
+  @@index([campaignId, instanceId, status, ordinal])
+  @@index([campaignId, status, sequence])
+}
+
+/// Cursor persisted per region for private multi-region rounds.
+model MultiRegionCampaignRegion {
+  id                  String              @id @default(uuid()) @db.Uuid
+  campaignId          String              @db.Uuid
+  regionNumber        Int
+  city                String?             @db.VarChar(200)
+  totalTargets        Int                 @default(0)
+  processedTargets    Int                 @default(0)
+  sentTargets         Int                 @default(0)
+  failedTargets       Int                 @default(0)
+  skippedTargets      Int                 @default(0)
+  remainingTargets    Int                 @default(0)
+  roundNumber         Int                 @default(1)
+  roundSentCount      Int                 @default(0)
+  status              String              @default("PENDING") @db.VarChar(24)
+  nextRoundAt         DateTime?
+  lastRoundStartedAt  DateTime?
+  lastRoundFinishedAt DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  campaign            MultiRegionCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, regionNumber])
+  @@index([campaignId, status, regionNumber])
+}
+
+model MultiRegionCampaignCheckpoint {
+  id                   String              @id @default(uuid()) @db.Uuid
+  campaignId           String              @db.Uuid
+  instanceId           String              @db.Uuid
+  lastProcessedOrdinal Int                 @default(0)
+  lastBatchAt          DateTime?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  campaign             MultiRegionCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  instance             Instance            @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, instanceId])
+}
+
+model MultiRegionCampaignTarget {
+  id                String                       @id @default(uuid()) @db.Uuid
+  campaignId        String                       @db.Uuid
+  instanceId        String                       @db.Uuid
+  /// Account identity captured when this target was snapshotted.
+  accountIdentityJid String?                     @db.VarChar(160)
+  groupId           String                       @db.VarChar(128)
+  groupName         String                       @db.VarChar(200)
+  renderedText      String                       @db.Text
+  status            GroupPublicationTargetStatus @default(DRAFT)
+  queuedAt          DateTime?
+  processingAt      DateTime?
+  sentAt            DateTime?
+  failedAt          DateTime?
+  providerMessageId String?                      @unique @db.VarChar(128)
+  errorCode         String?                      @db.VarChar(80)
+  errorDetail       String?                      @db.Text
+  createdAt         DateTime                     @default(now())
+  updatedAt         DateTime                     @updatedAt
+  campaign          MultiRegionCampaign          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  instance          Instance                     @relation(fields: [instanceId], references: [id], onDelete: Restrict)
+
+  @@unique([campaignId, instanceId, groupId])
+  @@index([campaignId, status, createdAt])
+  @@index([instanceId, status, createdAt])
+}
+
+model GroupPublication {
+  id            String                   @id @default(uuid()) @db.Uuid
+  instanceId    String                   @db.Uuid
+  /// Live WhatsApp account that created this publication. Null means legacy
+  /// history and is never shown in the current operational view.
+  accountIdentityJid String?              @db.VarChar(160)
+  createdBy     String                   @db.VarChar(128)
+  template      String                   @db.Text
+  link          String?                  @db.VarChar(2048)
+  mediaData     Bytes?
+  mediaMimeType String?                  @db.VarChar(120)
+  mediaFileName String?                  @db.VarChar(255)
+  mediaKind     String?                  @db.VarChar(16)
+  audioMode     String?                  @db.VarChar(16)
+  status        GroupPublicationStatus   @default(DRAFT)
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+  publishedAt   DateTime?
+  instance      Instance                 @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  targets       GroupPublicationTarget[]
+  auditLogs     AuditLog[]
+
+  @@index([instanceId, status, createdAt])
+  @@index([instanceId, accountIdentityJid, createdAt])
+  @@index([status, updatedAt])
+}
+
+model GroupPublicationTarget {
+  id                String                       @id @default(uuid()) @db.Uuid
+  publicationId     String                       @db.Uuid
+  groupId           String                       @db.VarChar(128)
+  groupName         String                       @db.VarChar(200)
+  renderedText      String                       @db.Text
+  status            GroupPublicationTargetStatus @default(DRAFT)
+  queuedAt          DateTime?
+  processingAt      DateTime?
+  sentAt            DateTime?
+  failedAt          DateTime?
+  providerMessageId String?                      @unique @db.VarChar(128)
+  errorCode         String?                      @db.VarChar(80)
+  errorDetail       String?                      @db.Text
+  createdAt         DateTime                     @default(now())
+  updatedAt         DateTime                     @updatedAt
+  publication       GroupPublication             @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+
+  @@unique([publicationId, groupId])
+  @@index([publicationId, status, createdAt])
+}
+
+model CampaignRecipient {
+  id            String          @id @default(uuid()) @db.Uuid
+  campaignId    String          @db.Uuid
+  contactId     String          @db.Uuid
+  instanceId    String          @db.Uuid
+  ordinal       Int
+  status        RecipientStatus @default(PENDING)
+  attempts      Int             @default(0)
+  lockedAt      DateTime?
+  nextAttemptAt DateTime?
+  sentAt        DateTime?
+  failureCode   String?         @db.VarChar(80)
+  failureDetail String?         @db.Text
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  campaign      Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contact       Contact         @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  instance      Instance        @relation(fields: [instanceId], references: [id], onDelete: Restrict)
+  messageLogs   MessageLog[]
+
+  @@unique([campaignId, instanceId, contactId])
+  @@unique([campaignId, ordinal])
+  @@index([campaignId, instanceId, status, ordinal])
+  @@index([status, lockedAt])
+}
+
+model Checkpoint {
+  id                   String    @id @default(uuid()) @db.Uuid
+  campaignId           String    @db.Uuid
+  instanceId           String    @db.Uuid
+  lastProcessedOrdinal Int       @default(0)
+  lastRecipientId      String?   @db.Uuid
+  lastBatchAt          DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  campaign             Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  instance             Instance  @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, instanceId])
+}
+
+model MessageLog {
+  id                String            @id @default(uuid()) @db.Uuid
+  campaignId        String            @db.Uuid
+  recipientId       String            @db.Uuid
+  instanceId        String            @db.Uuid
+  idempotencyKey    String            @unique @db.VarChar(128)
+  renderedText      String            @db.Text
+  providerMessageId String?           @unique @db.VarChar(128)
+  transportStatus   String            @db.VarChar(32)
+  errorCode         String?           @db.VarChar(80)
+  errorDetail       String?           @db.Text
+  latencyMs         Int?
+  createdAt         DateTime          @default(now())
+  sentAt            DateTime?
+  updatedAt         DateTime          @updatedAt
+  campaign          Campaign          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  recipient         CampaignRecipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  instance          Instance          @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, instanceId, createdAt])
+  @@index([recipientId, transportStatus])
+}
+
+model AuditLog {
+  id                 String            @id @default(uuid()) @db.Uuid
+  level              LogLevel          @default(INFO)
+  event              String            @db.VarChar(100)
+  instanceId         String?           @db.Uuid
+  campaignId         String?           @db.Uuid
+  multiRegionCampaignId String?        @db.Uuid
+  groupPublicationId String?           @db.Uuid
+  correlationId      String?           @db.VarChar(128)
+  payload            Json?
+  createdAt          DateTime          @default(now())
+  instance           Instance?         @relation(fields: [instanceId], references: [id], onDelete: SetNull)
+  campaign           Campaign?         @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  multiRegionCampaign MultiRegionCampaign? @relation(fields: [multiRegionCampaignId], references: [id], onDelete: SetNull)
+  groupPublication   GroupPublication? @relation(fields: [groupPublicationId], references: [id], onDelete: SetNull)
+
+  @@index([instanceId, createdAt])
+  @@index([campaignId, createdAt])
+  @@index([multiRegionCampaignId, createdAt])
+  @@index([groupPublicationId, createdAt])
+  @@index([event, createdAt])
+}

@@ -1,0 +1,112 @@
+name: nexo-orchestrator
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-orchestrator}
+      POSTGRES_USER: ${POSTGRES_USER:-orchestrator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    command: redis-server --appendonly yes --save 60 1000
+    volumes:
+      - redis_data:/data
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  orchestrator:
+    build:
+      context: .
+      dockerfile: orchestrator/Dockerfile
+    network_mode: host
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-orchestrator}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB:-orchestrator}?schema=public
+      REDIS_URL: redis://127.0.0.1:6379
+      AUTH_ENCRYPTION_KEY: ${SESSION_ENCRYPTION_KEY:?SESSION_ENCRYPTION_KEY is required}
+      SESSION_ENCRYPTION_KEY: ${SESSION_ENCRYPTION_KEY:?SESSION_ENCRYPTION_KEY is required}
+      CONTROL_API_TOKEN: ${API_TOKEN:?API_TOKEN is required}
+      API_TOKEN: ${API_TOKEN:?API_TOKEN is required}
+      API_HOST: 0.0.0.0
+      API_PORT: 3001
+      DASHBOARD_ORIGIN: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FILE: /app/logs/orchestrator.log
+      LOCAL_AI_MODEL_ID: ${LOCAL_AI_MODEL_ID:-onnx-community/Qwen2.5-0.5B-Instruct}
+      LOCAL_AI_MODEL_DIR: /app/models
+      LOCAL_AI_DTYPE: ${LOCAL_AI_DTYPE:-q4f16}
+      LOCAL_AI_MODEL_SHA256: ${LOCAL_AI_MODEL_SHA256:-b11c1dd99efd57e6c6e5bc4443a019931a5fbd5dd500d48644d8225f5ce0b2cb}
+      GLOBAL_CONCURRENCY: ${GLOBAL_CONCURRENCY:-8}
+      GROUP_SEND_INTERVAL_MS: ${GROUP_SEND_INTERVAL_MS:-30000}
+      PRIVATE_SEND_INTERVAL_MS: ${PRIVATE_SEND_INTERVAL_MS:-5000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - whatsapp_sessions:/app/session-cache
+      - application_logs:/app/logs
+      - ./.runtime/ai-models:/app/models
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3001/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 25s
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      ORCHESTRATOR_API_BASE_URL: http://172.18.0.1:3001
+      INTERNAL_API_URL: http://172.18.0.1:3001
+      ORCHESTRATOR_API_TOKEN: ${API_TOKEN:?API_TOKEN is required}
+      API_TOKEN: ${API_TOKEN:?API_TOKEN is required}
+      DASHBOARD_ADMIN_PASSWORD_HASH: ${DASHBOARD_ADMIN_PASSWORD_HASH:?DASHBOARD_ADMIN_PASSWORD_HASH is required}
+      DASHBOARD_SESSION_SECRET: ${DASHBOARD_SESSION_SECRET:?DASHBOARD_SESSION_SECRET is required}
+      # The editable/client dashboard opens directly by default. Set
+      # DASHBOARD_AUTH_DISABLED=false in the environment to restore the login
+      # gate without changing the application image.
+      DASHBOARD_AUTH_DISABLED: ${DASHBOARD_AUTH_DISABLED:-true}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      NEXT_PUBLIC_AI_FEATURE_ENABLED: ${NEXT_PUBLIC_AI_FEATURE_ENABLED:-false}
+      NODE_ENV: production
+    depends_on:
+      orchestrator:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 25s
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  whatsapp_sessions:
+  application_logs:

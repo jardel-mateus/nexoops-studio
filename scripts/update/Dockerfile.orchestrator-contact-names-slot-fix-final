@@ -1,0 +1,9 @@
+ARG BASE_IMAGE=nexoops/orchestrator:1.0.2-final
+FROM ${BASE_IMAGE}
+COPY dist/application /app/dist/application
+ARG NEXO_BUILD_VERSION=1.0.2-contact-names-slot-fix
+ARG NEXO_BUILD_COMMIT=contact-names-slot-fix-final-overlay
+ARG NEXO_BUILD_TIMESTAMP=unknown
+ENV NEXO_BUILD_VERSION=${NEXO_BUILD_VERSION}
+ENV NEXO_BUILD_COMMIT=${NEXO_BUILD_COMMIT}
+ENV NEXO_BUILD_TIMESTAMP=${NEXO_BUILD_TIMESTAMP}

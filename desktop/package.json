@@ -1,0 +1,65 @@
+{
+  "name": "nexo-ops-desktop",
+  "version": "1.0.3-full-r1",
+  "description": "Nexo Ops Desktop shell for Windows",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "dev": "electron .",
+    "build": "electron-builder --win --x64",
+    "test": "node ../tests/desktop-smoke.mjs"
+  },
+  "devDependencies": {
+    "electron": "^38.3.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "br.com.nexoops.desktop",
+    "productName": "Nexo Ops",
+    "executableName": "NexoOps",
+    "artifactName": "NexoOps-Setup-${version}.exe",
+    "compression": "maximum",
+    "asar": true,
+    "directories": {
+      "output": "../dist"
+    },
+    "files": [
+      "main.mjs",
+      "preload.mjs",
+      "whatsapp-web-security.mjs",
+      "splash.html",
+      "nexo.ico",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../deploy",
+        "to": "deploy"
+      }
+    ],
+    "win": {
+      "icon": "nexo.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "requestedExecutionLevel": "asInvoker",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Nexo Ops",
+      "runAfterFinish": false,
+      "deleteAppDataOnUninstall": false,
+        "artifactName": "NexoOps-Setup-${version}.exe"
+    }
+  }
+}

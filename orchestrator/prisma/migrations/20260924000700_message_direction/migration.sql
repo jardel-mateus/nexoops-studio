@@ -1,0 +1,2 @@
+ALTER TABLE "PromotionSourceMessage" ADD COLUMN "fromMe" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "PromotionSourceMessage" ADD COLUMN "direction" VARCHAR(16) NOT NULL DEFAULT 'INCOMING';

@@ -1,0 +1,11 @@
+# Aplicado automaticamente pelo start-studio.ps1 quando há placa NVIDIA
+# (nvidia-smi encontrado). Sem placa, a IA roda no processador (mais lenta).
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

@@ -1,0 +1,12 @@
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+# Keep the original full-r1 dashboard bundle. Only the small compatibility
+# patch is applied; shipping the local dist bundle here changed the customer's
+# front and was the regression being corrected by this release.
+COPY patch-dashboard-default-selection.mjs /tmp/patch-dashboard-default-selection.mjs
+RUN node /tmp/patch-dashboard-default-selection.mjs && rm -f /tmp/patch-dashboard-default-selection.mjs
+
+ARG NEXO_BUILD_VERSION=1.0.3-whatsapp-names-replies-r53
+ENV NEXO_BUILD_VERSION=${NEXO_BUILD_VERSION} \
+    NEXO_BUILD_COMMIT=whatsapp-names-replies-r53

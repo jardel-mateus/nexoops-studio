@@ -1,0 +1,33 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+const fixture = path.resolve('.runtime/update-1.0.3/qa');
+if (!fs.existsSync(path.join(fixture, 'update-qa.marker'))) throw new Error('Owned QA fixture required');
+const env = Object.fromEntries(fs.readFileSync(path.join(fixture, 'state/config/.env'), 'utf8').split(/\r?\n/).filter(line => line.includes('=')).map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+const code = String.raw`import assert from 'node:assert/strict';
+import {PrismaClient} from '@prisma/client';
+import {InboxService} from './dist/application/inbox-service.js';
+import {ContactIdentityService} from './dist/application/contact-identity-service.js';
+const db = new PrismaClient();
+const slot = await db.instance.findFirstOrThrow({where:{code:'33B'}});
+const owner = '5554999900000@s.whatsapp.net';
+const groups = Array.from({length:601},(_,n)=>({id:'123456789-'+n+'@g.us',name:'QA group '+n,participantCount:2,canPost:true}));
+const provider = {liveAccountIdentity:id=>({instanceId:id,connected:id===slot.id,jid:id===slot.id?owner:null,phone:null,name:null}),listPromotionGroups:async()=>groups,listGroupParticipants:async()=>({total:2,participants:[]})};
+for(let n=0;n<75;n++){
+const providerMessageId='QA-GROUP-HISTORY-'+n;
+await db.promotionSourceMessage.upsert({where:{instanceId_providerMessageId:{instanceId:slot.id,providerMessageId}},create:{instanceId:slot.id,accountIdentityJid:owner,groupId:groups[0].id,providerMessageId,messageTimestamp:new Date(1700000000000+n*1000),messageType:'TEXT',preview:'QA historical group '+n,textContent:'QA historical group '+n},update:{}});
+}
+const inbox = new InboxService(db,provider,{record:async()=>{}},{},new ContactIdentityService(db));
+const page1 = await inbox.listGroups({instanceId:slot.id,take:50});
+const page2 = await inbox.listGroups({instanceId:slot.id,take:50,skip:50});
+const tail = await inbox.listGroups({instanceId:slot.id,take:50,skip:600});
+assert.equal(page1.total,601);assert.equal(page1.groups.length,50);assert.equal(page2.groups.length,50);assert.equal(tail.groups.length,1);
+assert.equal(new Set([...page1.groups,...page2.groups].map(group=>group.id)).size,100);
+const recent=await inbox.getGroup(slot.id,groups[0].id);
+const previous=await inbox.getGroup(slot.id,groups[0].id,recent.messages[0].id);
+assert.equal(recent.messages.length,50);assert.equal(previous.messages.length,25);assert.equal(recent.hasMoreMessages,true);assert.equal(previous.hasMoreMessages,false);
+assert.equal(new Set([...previous.messages,...recent.messages].map(message=>message.id)).size,75);
+console.log(JSON.stringify({testScope:'ISOLATED_SYNTHETIC_GROUPS_NOT_REAL_DELIVERY',groupCount:601,pages:[50,50,1],historyPages:[25,50],duplicates:0}));
+await db.$disconnect();`;
+const result = execFileSync('docker', ['run', '--rm', '--network', 'nexo-update-qa-network', '-e', `DATABASE_URL=postgresql://orchestrator:${env.POSTGRES_PASSWORD}@postgres:5432/orchestrator`, '--entrypoint', 'node', 'nexoops/orchestrator:1.0.3-final', '--input-type=module', '-e', code], { encoding: 'utf8' });
+console.log(result.trim());
